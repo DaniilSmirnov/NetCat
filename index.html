@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetCat — logcat в браузере</title>
+<style>
+  :root {
+    --bg: #fafafa; --fg: #1d1d1f; --muted: #6e6e73; --panel: #ffffff;
+    --border: #d2d2d7; --log-bg: #111318; --log-fg: #d8dee9;
+    --V: #8b949e; --D: #58a6ff; --I: #3fb950; --W: #d29922; --E: #f85149; --F: #ff7b72;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161618; --fg: #f5f5f7; --muted: #98989d; --panel: #1f1f22; --border: #3a3a3e;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161618; --fg: #f5f5f7; --muted: #98989d; --panel: #1f1f22; --border: #3a3a3e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  header { padding: 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 1; }
+  h1 { font-size: 18px; margin: 0 12px 0 0; }
+  button, select, input { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button.primary { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type="search"] { flex: 1 1 200px; min-width: 0; }
+  .status { color: var(--muted); font-size: 13px; margin-left: auto; }
+  .note { padding: 12px 16px; color: var(--muted); }
+  .warn { color: var(--E); }
+  #log { margin: 0; padding: 12px 16px; background: var(--log-bg); color: var(--log-fg); font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; height: calc(100vh - 150px); min-height: 300px; overflow: auto; }
+  .line { display: block; }
+  .lv-V { color: var(--V); } .lv-D { color: var(--D); } .lv-I { color: var(--I); }
+  .lv-W { color: var(--W); } .lv-E { color: var(--E); } .lv-F { color: var(--F); }
+  .hidden { display: none !important; }
+  @media (max-width: 600px) {
+    header { padding: 12px 16px; }
+    #log { height: calc(100vh - 220px); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>NetCat · logcat</h1>
+  <button id="connect" class="primary">Подключить телефон</button>
+  <button id="pause" disabled>Пауза</button>
+  <button id="clear" disabled>Очистить</button>
+  <button id="download" disabled>Сохранить .txt</button>
+  <select id="level" aria-label="Минимальный уровень">
+    <option value="V">Verbose</option>
+    <option value="D">Debug</option>
+    <option value="I" selected>Info</option>
+    <option value="W">Warn</option>
+    <option value="E">Error</option>
+    <option value="F">Fatal</option>
+  </select>
+  <input id="filter" type="search" placeholder="Фильтр по тексту или тегу" aria-label="Фильтр">
+  <span class="status" id="status">Не подключено</span>
+</header>
+
+<div class="note" id="unsupported" hidden>
+  Этот браузер не поддерживает WebUSB. Откройте страницу в Chrome или Edge на компьютере.
+</div>
+<div class="note" id="help">
+  На телефоне включите «Параметры разработчика» → «Отладка по USB», подключите USB-кабель с передачей данных, нажмите «Подключить телефон» и разрешите отладку на экране телефона.
+  Логи не отправляются на сервер: всё обрабатывается в этой вкладке браузера.
+</div>
+<pre id="log" aria-live="off"></pre>
+
+<script type="module">
+import { Adb, AdbDaemonTransport } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb@2.6.4/+esm";
+import { AdbDaemonWebUsbDeviceManager } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-daemon-webusb@2.3.2/+esm";
+import { AdbWebCredentialStore } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-credential-web@2.1.0/+esm";
+
+const MAX_LINES = 5000;
+const LEVELS = ["V", "D", "I", "W", "E", "F"];
+
+const $ = (id) => document.getElementById(id);
+const logEl = $("log");
+const statusEl = $("status");
+const connectBtn = $("connect");
+const pauseBtn = $("pause");
+const clearBtn = $("clear");
+const downloadBtn = $("download");
+const levelSel = $("level");
+const filterInp = $("filter");
+
+let adb = null;
+let process = null;
+let reader = null;
+let paused = false;
+let lines = [];       // { text, level } — полный буфер
+let partial = "";     // незавершённая строка из потока
+
+if (!("usb" in navigator) || !AdbDaemonWebUsbDeviceManager.BROWSER) {
+  $("unsupported").hidden = false;
+  connectBtn.disabled = true;
+}
+
+function setStatus(text, isError = false) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle("warn", isError);
+}
+
+// Строки logcat -v threadtime: "MM-DD HH:MM:SS.mmm  PID  TID L TAG: msg"
+function parseLevel(text) {
+  const m = text.match(/^\S+\s+\S+\s+\S+\s+([VDIWEF])\s/);
+  return m ? m[1] : "V";
+}
+
+function levelRank(l) { return LEVELS.indexOf(l); }
+
+function matches(line) {
+  const minRank = levelRank(levelSel.value);
+  if (levelRank(line.level) < minRank) return false;
+  const q = filterInp.value.trim().toLowerCase();
+  return !q || line.text.toLowerCase().includes(q);
+}
+
+function renderAll() {
+  const frag = document.createDocumentFragment();
+  for (const line of lines) {
+    if (!matches(line)) continue;
+    const span = document.createElement("span");
+    span.className = "line lv-" + line.level;
+    span.textContent = line.text;   // textContent: лог не интерпретируется как HTML
+    frag.appendChild(span);
+  }
+  logEl.replaceChildren(frag);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function appendLine(text) {
+  const line = { text, level: parseLevel(text) };
+  lines.push(line);
+  if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+  if (!paused && matches(line)) {
+    const span = document.createElement("span");
+    span.className = "line lv-" + line.level;
+    span.textContent = text;
+    logEl.appendChild(span);
+    while (logEl.childElementCount > MAX_LINES) logEl.firstElementChild.remove();
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+}
+
+function handleChunk(chunk) {
+  partial += chunk;
+  const parts = partial.split(/\r?\n/);
+  partial = parts.pop();
+  for (const p of parts) if (p) appendLine(p);
+}
+
+async function connect() {
+  connectBtn.disabled = true;
+  try {
+    setStatus("Выберите устройство…");
+    const device = await AdbDaemonWebUsbDeviceManager.BROWSER.requestDevice();
+    if (!device) { setStatus("Устройство не выбрано"); connectBtn.disabled = false; return; }
+
+    setStatus("Подключение… подтвердите отладку на телефоне");
+    const connection = await device.connect();
+    const transport = await AdbDaemonTransport.authenticate({
+      serial: device.serial,
+      connection,
+      credentialStore: new AdbWebCredentialStore(),
+    });
+    adb = new Adb(transport);
+
+    setStatus("Запуск logcat…");
+    process = await adb.subprocess.noneProtocol.spawn(["logcat", "-v", "threadtime"]);
+    reader = process.output.pipeThrough(new TextDecoderStream()).getReader();
+
+    connectBtn.textContent = "Отключить";
+    connectBtn.disabled = false;
+    pauseBtn.disabled = clearBtn.disabled = downloadBtn.disabled = false;
+    setStatus(`Подключено: ${device.name || device.serial}`);
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) handleChunk(value);
+    }
+    partial && appendLine(partial);
+    partial = "";
+    setStatus("Поток logcat завершён");
+  } catch (err) {
+    console.error(err);
+    const busy = err && err.name === "DeviceBusyError";
+    setStatus(busy
+      ? "Устройство занято (adb-сервер на компьютере держит USB). Закройте adb-сервер."
+      : "Ошибка: " + (err && err.message ? err.message : err), true);
+  } finally {
+    await disconnect(false);
+  }
+}
+
+async function disconnect(userInitiated = true) {
+  try { await reader?.cancel(); } catch {}
+  try { await process?.kill(); } catch {}
+  try { await adb?.close?.(); } catch {}
+  reader = null; process = null; adb = null;
+  connectBtn.textContent = "Подключить телефон";
+  connectBtn.disabled = false;
+  pauseBtn.disabled = clearBtn.disabled = downloadBtn.disabled = true;
+  if (userInitiated) setStatus("Отключено");
+}
+
+connectBtn.addEventListener("click", () => (adb ? disconnect() : connect()));
+
+pauseBtn.addEventListener("click", () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? "Продолжить" : "Пауза";
+  if (!paused) renderAll();
+});
+
+clearBtn.addEventListener("click", () => {
+  lines = [];
+  logEl.replaceChildren();
+});
+
+downloadBtn.addEventListener("click", () => {
+  const text = lines.filter(matches).map((l) => l.text).join("\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: `logcat-${Date.now()}.txt` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+levelSel.addEventListener("change", renderAll);
+filterInp.addEventListener("input", renderAll);
+</script>
+</body>
+</html>
