@@ -5,10 +5,15 @@ import assert from 'node:assert/strict';
 
 function viewer() {
   const elements = new Map();
+  const downloads = [];
+  const urls = [];
+  const revoked = [];
+  const timers = [];
   function element() {
     return {
       children: [], value: '', disabled: false, textContent: '',
       classList: { toggle() {} }, handlers: {},
+      click() { downloads.push({ href: this.href, download: this.download }); },
       addEventListener(type, fn) { this.handlers[type] = fn; },
       appendChild(child) { child.parent = this; this.children.push(child); },
       replaceChildren(fragment) { this.children = []; for (const child of fragment?.children ?? []) this.appendChild(child); },
@@ -18,10 +23,16 @@ function viewer() {
     };
   }
   const context = vm.createContext({
-    navigator: { usb: {} }, console,
+    navigator: { usb: {} }, console, Blob,
+    URL: {
+      createObjectURL(blob) { urls.push(blob); return `blob:test-${urls.length}`; },
+      revokeObjectURL(url) { revoked.push(url); },
+    },
+    setTimeout(fn) { timers.push(fn); },
     AdbDaemonWebUsbDeviceManager: { BROWSER: { requestDevice: async () => null } },
     AdbDaemonWebUsbDevice: { DeviceBusyError: class extends Error {} },
     document: {
+      body: element(),
       getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
       createElement: element, createDocumentFragment: element,
     },
@@ -30,7 +41,7 @@ function viewer() {
   const source = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*;\n/gm, '');
   vm.runInContext(source, context);
   elements.get('level').value = 'I';
-  return { run: (s) => vm.runInContext(s, context), elements };
+  return { run: (s) => vm.runInContext(s, context), elements, downloads, urls, revoked, timers };
 }
 
 test('threadtime parses every log level after PID and TID', () => {
@@ -93,4 +104,32 @@ test('disconnect waits for stream cleanup before allowing reconnect', async () =
   assert.equal(elements.get('status').textContent, 'Отключено');
   assert.equal(elements.get('connect').disabled, false);
   assert.equal(run('partial'), ''); assert.equal(run('paused'), false);
+});
+
+
+test('download creates a UTF-8 text file of filtered lines and revokes its URL', async () => {
+  const { run, elements, downloads, urls, revoked, timers } = viewer();
+  run(`appendLine('12-10 18:01:02.345 1 2 I Tag: привет'); appendLine('12-10 18:01:02.345 1 2 E Other: ошибка')`);
+  elements.get('filter').value = 'TAG';
+  await run('releaseConnection()');
+  assert.equal(elements.get('download').disabled, false);
+  elements.get('download').handlers.click();
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0].download, /^logcat-\d+\.txt$/);
+  assert.equal(urls[0].type, 'text/plain;charset=utf-8');
+  assert.equal(await urls[0].text(), '12-10 18:01:02.345 1 2 I Tag: привет\n');
+  assert.equal(revoked.length, 0);
+  timers[0]();
+  assert.deepEqual(revoked, [downloads[0].href]);
+  elements.get('clear').handlers.click();
+  assert.equal(elements.get('download').disabled, true);
+});
+
+test('download with no matching lines explains the empty selection', () => {
+  const { run, elements, downloads } = viewer();
+  run(`appendLine('12-10 18:01:02.345 1 2 I Tag: message')`);
+  elements.get('level').value = 'F';
+  elements.get('download').handlers.click();
+  assert.equal(downloads.length, 0);
+  assert.match(elements.get('export-status').textContent, /Нет строк/);
 });
