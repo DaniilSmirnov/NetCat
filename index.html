@@ -3,108 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NetCat — logcat в браузере</title>
+<title>NetCat — Android ADB в браузере</title>
 <meta name="theme-color" content="#eee9f8">
-<style>
-  :root {
-    color-scheme: light;
-    --bg: #eee9f8; --fg: #282039; --muted: #6e637f;
-    --glass: rgba(255, 255, 255, .58); --control: rgba(255, 255, 255, .54);
-    --edge: rgba(255, 255, 255, .85); --stroke: rgba(77, 49, 114, .12);
-    --accent: #7541d6; --accent-hover: #6532c5; --accent-soft: #ede3ff;
-    --console: rgba(24, 19, 36, .96); --log-fg: #e6dff1;
-    --V: #a69bb7; --D: #aab5ff; --I: #9ed5bc; --W: #f2ce8c; --E: #ff9eaf; --F: #e6b2ff;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--fg);
-    background: radial-gradient(ellipse at 4% 0%, #dcccf7 0, transparent 48%),
-      radial-gradient(ellipse at 100% 45%, #e4dcf8 0, transparent 50%), var(--bg);
-    background-attachment: fixed;
-    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    padding: clamp(16px, 3vw, 40px);
-  }
-  button, select, input { font: inherit; }
-  button, select, input[type="search"] {
-    min-height: 44px; color: var(--fg); background: var(--control);
-    border: 1px solid var(--stroke); border-radius: 13px; padding: 10px 15px;
-  }
-  button { cursor: pointer; font-weight: 560; transition: background .15s, box-shadow .15s; }
-  button:hover:not(:disabled) { background: var(--edge); box-shadow: 0 3px 12px #39205d0c; }
-  button:disabled { opacity: .42; cursor: default; }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #a57ae5; outline-offset: 3px; }
-  button.primary { color: #fff; background: var(--accent); border-color: transparent; box-shadow: inset 0 1px 0 #ffffff30, 0 5px 15px #7541d622; }
-  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
-  .app { max-width: 1600px; margin: auto; }
-  .glass {
-    background: var(--glass); border: 1px solid var(--edge); border-radius: 26px;
-    box-shadow: inset 0 1px 0 #ffffff90, 0 8px 32px #39205d09;
-    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  }
-  .workspace { padding: 24px 26px 20px; }
-  .topbar, .brand, .actions, .filters, .console-bar, .console-actions { display: flex; align-items: center; }
-  .topbar { justify-content: space-between; gap: 24px; flex-wrap: wrap; }
-  .brand { gap: 13px; }
-  .brand-mark { width: 44px; height: 44px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; border: 1px solid #7541d618; }
-  h1 { font-size: 24px; font-weight: 650; line-height: 1.15; letter-spacing: -.8px; margin: 0; }
-  .subtitle { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
-  .actions { gap: 14px; flex-wrap: wrap; }
-  .status { font-size: 12px; color: var(--muted); max-width: 440px; }
-  .status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; vertical-align: 2px; background: currentColor; border-radius: 50%; }
-  .status.warn { color: #aa284c; }
-  .filters { gap: 12px; padding-top: 22px; margin-top: 22px; border-top: 1px solid var(--stroke); }
-  .search { flex: 1; min-width: 180px; position: relative; }
-  .search svg { position: absolute; top: 14px; left: 14px; color: var(--muted); pointer-events: none; }
-  input[type="search"] { width: 100%; padding-left: 41px; }
-  input::placeholder { color: var(--muted); opacity: .9; }
-  .level-label { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
-  select { cursor: pointer; min-width: 120px; }
-  select option { background: var(--bg); color: var(--fg); }
-  .note { padding: 15px 8px; color: var(--muted); font-size: 12px; max-width: 100ch; }
-  .note p { margin: 0; }
-  .note p + p { margin-top: 4px; }
-  #unsupported { color: #aa284c; }
-  .console { position: relative; overflow: hidden; background: var(--console); border-radius: 22px; border: 1px solid #ffffff60; box-shadow: 0 16px 45px #30204515, inset 0 1px 0 #ffffff10; color: var(--log-fg); }
-  .console-bar { min-height: 72px; justify-content: space-between; gap: 16px; padding: 14px 20px; border-bottom: 1px solid #ffffff12; }
-  .console-title { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 550; }
-  .console-title svg { color: #c5a8f1; }
-  .console-actions { gap: 8px; }
-  .console-actions button { color: #ddd3eb; background: #ffffff08; border-color: #ffffff13; min-height: 38px; padding: 7px 13px; border-radius: 11px; font-size: 12px; }
-  .console-actions button:hover:not(:disabled) { background: #ffffff14; }
-  .console-actions #download { color: #f1e9ff; background: #ad80f02b; border-color: #cfa9ff40; display: inline-flex; align-items: center; gap: 8px; }
-  .console-actions #download:hover:not(:disabled) { background: #ad80f045; }
-  #log { margin: 0; padding: 20px; font: 12px/1.65 "SFMono-Regular", Consolas, "Liberation Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; height: clamp(320px, calc(100dvh - 360px), 900px); overflow: auto; scrollbar-color: #74608655 transparent; }
-  .line { display: block; }
-  .lv-V { color: var(--V); } .lv-D { color: var(--D); } .lv-I { color: var(--I); }
-  .lv-W { color: var(--W); } .lv-E { color: var(--E); } .lv-F { color: var(--F); }
-  .empty { display: none; position: absolute; top: 145px; left: 24px; right: 24px; text-align: center; pointer-events: none; color: #a99abb; font-size: 13px; }
-  #log:empty + .empty { display: block; }
-  .empty svg { display: block; margin: 0 auto 16px; color: #bd9aef; }
-  .empty strong { display: block; font-size: 16px; font-weight: 500; color: #e0d5ed; margin-bottom: 6px; }
-  .console-footer { min-height: 40px; padding: 10px 20px; border-top: 1px solid #ffffff0d; font-size: 11px; color: #a99abb; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
-  #export-status { margin-left: auto; }
-  .hidden { display: none !important; }
-  @media (prefers-color-scheme: dark) {
-    :root { color-scheme: dark; --bg: #211a2e; --fg: #ede6f6; --muted: #b8a9c9; --glass: rgba(53, 42, 71, .68); --control: rgba(255,255,255,.06); --edge: rgba(255,255,255,.13); --stroke: rgba(255,255,255,.1); --accent: #9c6be5; --accent-hover: #ad80ee; --accent-soft: #4a3469; }
-    body { background: radial-gradient(ellipse at 4% 0%, #493261 0, transparent 48%), radial-gradient(ellipse at 100% 45%, #322545 0, transparent 50%), var(--bg); }
-    .glass { box-shadow: inset 0 1px 0 #ffffff12, 0 8px 32px #0000000d; }
-    .status.warn, #unsupported { color: #ff9eaf; }
-  }
-  @media (max-width: 720px) {
-    .workspace { padding: 20px; }
-    .topbar { gap: 20px; }
-    .actions { width: 100%; justify-content: space-between; }
-    .filters { flex-wrap: wrap; gap: 12px; }
-    .search { flex-basis: 100%; }
-    .level-label { width: 100%; justify-content: space-between; }
-    .console-bar { flex-wrap: wrap; padding: 16px; }
-    .console-actions { width: 100%; flex-wrap: wrap; }
-    .console-actions #download { margin-left: auto; }
-    #log { padding: 16px; height: 55dvh; min-height: 300px; }
-    .empty { top: 180px; }
-  }
-  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
-</style>
+<link rel="stylesheet" href="./assets/app.css">
 </head>
 <body>
 <main class="app">
@@ -112,13 +13,29 @@
   <div class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7 5 5-5 5m9 0h5"/></svg></span>
-      <div><h1>NetCat</h1><p class="subtitle">Логи Android в браузере</p></div>
+      <div><h1>NetCat</h1><p class="subtitle">Android ADB через USB</p></div>
     </div>
     <div class="actions">
       <span class="status" id="status" role="status">Не подключено</span>
       <button id="connect" class="primary">Подключить телефон</button>
     </div>
   </div>
+  <nav class="tabs" role="tablist" aria-label="Инструменты ADB">
+    <button role="tab" id="tab-logs" aria-selected="true" aria-controls="panel-logs" data-tab="logs">Логи</button>
+    <button role="tab" id="tab-terminal" aria-selected="false" aria-controls="panel-terminal" data-tab="terminal" tabindex="-1">Терминал</button>
+    <button role="tab" id="tab-files" aria-selected="false" aria-controls="panel-files" data-tab="files" tabindex="-1">Файлы</button>
+    <button role="tab" id="tab-apps" aria-selected="false" aria-controls="panel-apps" data-tab="apps" tabindex="-1">Приложения</button>
+    <button role="tab" id="tab-screen" aria-selected="false" aria-controls="panel-screen" data-tab="screen" tabindex="-1">Экран</button>
+    <button role="tab" id="tab-device" aria-selected="false" aria-controls="panel-device" data-tab="device" tabindex="-1">Устройство</button>
+  </nav>
+</header>
+<div class="note" id="unsupported" hidden>Этот браузер не поддерживает WebUSB. Откройте страницу в Chrome или Edge на компьютере.</div>
+<div class="note" id="help">
+  <p>Включите отладку по USB на телефоне, подключите кабель и разрешите подключение на его экране.</p>
+  <p>Логи остаются в этой вкладке. Перед подключением закройте Android Studio и остановите adb-сервер.</p>
+</div>
+<div id="notice" class="notice" role="status" hidden></div>
+<section id="panel-logs" role="tabpanel" aria-labelledby="tab-logs">
   <div class="filters">
     <div class="search">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -132,16 +49,11 @@
       </select>
     </label>
   </div>
-</header>
-<div class="note" id="unsupported" hidden>Этот браузер не поддерживает WebUSB. Откройте страницу в Chrome или Edge на компьютере.</div>
-<div class="note" id="help">
-  <p>Включите отладку по USB на телефоне, подключите кабель и разрешите подключение на его экране.</p>
-  <p>Логи остаются в этой вкладке. Перед подключением закройте Android Studio и остановите adb-сервер.</p>
-</div>
 <section class="console" aria-label="Логи устройства">
   <div class="console-bar">
     <div class="console-title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="m4 7 5 5-5 5m9 0h7"/></svg>logcat</div>
     <div class="console-actions">
+      <button id="log-restart" data-connected disabled>Начать поток</button>
       <button id="pause" disabled>Пауза</button>
       <button id="clear" disabled>Очистить</button>
       <button id="download" disabled title="Скачать строки с учётом текущих фильтров в файл .txt">
@@ -155,214 +67,64 @@
     <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>
     <strong>Здесь появятся логи</strong>Подключите телефон или измените фильтры.
   </div>
-  <footer class="console-footer"><span>Буфер до 5 000 строк</span><span>Скачивание учитывает фильтры · .txt</span><span id="export-status" role="status"></span></footer>
+  <footer class="console-footer"><span id="log-count">0 / 5 000 строк</span><span id="log-status">Поток остановлен</span><span>Скачивание учитывает фильтры · .txt</span><span id="export-status" role="status"></span></footer>
+</section>
+</section>
+<section id="panel-terminal" class="console" role="tabpanel" aria-labelledby="tab-terminal" hidden>
+  <div class="console-bar"><h2>Интерактивный shell</h2><div class="console-actions">
+    <button id="terminal-start" data-connected disabled>Открыть терминал</button><button id="terminal-interrupt" data-connected disabled>Ctrl+C</button>
+    <button id="terminal-stop">Закрыть сессию</button><button id="terminal-clear">Очистить экран</button>
+  </div></div>
+  <div id="terminal" class="terminal-host" aria-label="Терминал Android"></div>
+  <div class="console-footer" id="terminal-status" role="status">Поддерживает интерактивные команды, цвета и изменение размера.</div>
+</section>
+<section id="panel-files" class="tool-panel glass" role="tabpanel" aria-labelledby="tab-files" hidden>
+  <div class="panel-heading"><div><h2>Файлы на устройстве</h2><p>Доступ определяется правами Android shell.</p></div><div class="button-row">
+    <button id="files-upload" data-connected disabled>Загрузить файлы</button><button id="files-mkdir" data-connected disabled>Создать папку</button>
+    <input type="file" id="files-input" multiple hidden>
+  </div></div>
+  <form id="files-path-form" class="button-row path-row"><button id="files-up" type="button" data-connected disabled aria-label="На уровень вверх">Вверх</button>
+    <label class="grow">Путь<input id="files-path" value="/sdcard" spellcheck="false" aria-label="Путь на телефоне"></label>
+    <button id="files-refresh" data-connected disabled>Открыть</button></form>
+  <p id="files-status" class="muted" role="status">Подключите телефон и нажмите «Открыть».</p>
+  <div class="table-scroll"><table><thead><tr><th>Имя</th><th>Размер</th><th>Изменён</th><th>Действия</th></tr></thead><tbody id="files-list"></tbody></table></div>
+</section>
+<section id="panel-apps" class="tool-panel glass" role="tabpanel" aria-labelledby="tab-apps" hidden>
+  <div class="panel-heading"><div><h2>Приложения</h2><p>Установка обычных и split APK, запуск и управление пакетами.</p></div><div class="button-row">
+    <button id="apps-refresh" data-connected disabled>Обновить список</button><button id="apps-install" class="primary" data-connected disabled>Установить APK</button>
+    <input type="file" id="apps-input" accept=".apk" multiple hidden>
+  </div></div>
+  <div class="button-row"><input type="search" id="apps-search" class="grow" placeholder="Поиск по имени пакета" aria-label="Поиск приложения">
+    <label class="check-label"><input type="checkbox" id="apps-third-party">Только пользовательские</label></div>
+  <p id="apps-status" class="muted" role="status">Подключите телефон и обновите список.</p>
+  <div class="table-scroll"><table><thead><tr><th>Пакет</th><th>Состояние</th><th>Действия</th></tr></thead><tbody id="apps-list"></tbody></table></div>
+</section>
+<section id="panel-screen" class="tool-panel glass" role="tabpanel" aria-labelledby="tab-screen" hidden>
+  <div class="panel-heading"><div><h2>Экран телефона</h2><p>scrcpy · касания, клавиатура и запись без передачи данных на сервер.</p></div><div class="button-row">
+    <button id="screen-start" class="primary" data-connected disabled>Включить экран</button><button id="screen-stop" disabled>Остановить</button>
+    <button id="screen-snapshot" data-connected disabled>Скриншот PNG</button><button id="screen-record" disabled>Записать видео</button>
+  </div></div>
+  <p id="screen-status" class="muted" role="status">Для трансляции на телефоне запускается официальный компонент scrcpy. Звук не передаётся.</p>
+  <div class="screen-layout"><div class="screen-stage"><canvas id="screen-canvas" tabindex="0" aria-label="Экран телефона: касания и ввод с клавиатуры" hidden></canvas><span id="screen-placeholder">Включите экран, чтобы управлять телефоном</span></div>
+    <div class="screen-controls"><div class="button-row"><button data-key="4" disabled>Назад</button><button data-key="3" disabled>Домой</button><button data-key="187" disabled>Обзор</button><button data-key="26" disabled>Питание</button></div>
+    <label>Текст для телефона<textarea id="screen-text" rows="4" placeholder="Текст будет вставлен в активное поле"></textarea></label>
+    <button id="screen-paste" disabled>Вставить на телефоне</button><p class="muted">Кликните по изображению для ввода с клавиатуры. Запись сохраняется в WebM, до 256 МБ.</p></div>
+  </div>
+</section>
+<section id="panel-device" class="tool-panel glass" role="tabpanel" aria-labelledby="tab-device" hidden>
+  <div class="panel-heading"><div><h2>Устройство</h2><p>Сведения о системе и быстрые действия.</p></div><button id="device-refresh" data-connected disabled>Обновить сведения</button></div>
+  <dl id="device-info" class="device-info"><div><dt>Подключение</dt><dd>Телефон не подключён</dd></div></dl>
+  <div class="device-actions"><h3>Перезагрузка</h3><p class="muted">Соединение будет закрыто. Recovery и bootloader зависят от устройства.</p><div class="button-row">
+    <select id="reboot-mode" aria-label="Режим перезагрузки"><option value="">Обычная</option><option value="recovery">Recovery</option><option value="bootloader">Bootloader</option></select>
+    <button id="device-reboot" data-connected disabled>Перезагрузить…</button></div></div>
 </section>
 </main>
-
+<noscript><p>Для подключения ADB включите JavaScript.</p></noscript>
 <script type="module">
-import { Adb, AdbDaemonTransport } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb@2.6.4/+esm";
-import { AdbDaemonWebUsbDevice, AdbDaemonWebUsbDeviceManager } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-daemon-webusb@2.3.2/+esm";
-import AdbWebCredentialStore from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-credential-web@2.1.0/+esm";
-
-const MAX_LINES = 5000;
-const LEVELS = ["V", "D", "I", "W", "E", "F"];
-
-const $ = (id) => document.getElementById(id);
-const logEl = $("log");
-const statusEl = $("status");
-const connectBtn = $("connect");
-const pauseBtn = $("pause");
-const clearBtn = $("clear");
-const downloadBtn = $("download");
-const levelSel = $("level");
-const filterInp = $("filter");
-
-let adb = null;
-let connection = null;
-let disconnecting = false;
-let sessionDone = null;
-let process = null;
-let reader = null;
-let paused = false;
-let lines = [];       // { text, level } — полный буфер
-let partial = "";     // незавершённая строка из потока
-
-if (!("usb" in navigator) || !AdbDaemonWebUsbDeviceManager.BROWSER) {
-  $("unsupported").hidden = false;
-  connectBtn.disabled = true;
-}
-
-function setStatus(text, isError = false) {
-  statusEl.textContent = text;
-  statusEl.classList.toggle("warn", isError);
-}
-
-// Строки logcat -v threadtime: "MM-DD HH:MM:SS.mmm  PID  TID L TAG: msg"
-function parseLevel(text) {
-  const m = text.match(/^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s/);
-  return m ? m[1] : "V";
-}
-
-function levelRank(l) { return LEVELS.indexOf(l); }
-
-function matches(line) {
-  const minRank = levelRank(levelSel.value);
-  if (levelRank(line.level) < minRank) return false;
-  const q = filterInp.value.trim().toLowerCase();
-  return !q || line.text.toLowerCase().includes(q);
-}
-
-function renderAll() {
-  const frag = document.createDocumentFragment();
-  for (const line of lines) {
-    if (!matches(line)) continue;
-    const span = document.createElement("span");
-    span.className = "line lv-" + line.level;
-    span.textContent = line.text;   // textContent: лог не интерпретируется как HTML
-    frag.appendChild(span);
-  }
-  logEl.replaceChildren(frag);
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-function appendLine(text) {
-  const line = { text, level: parseLevel(text) };
-  lines.push(line);
-  clearBtn.disabled = downloadBtn.disabled = false;
-  if (lines.length > MAX_LINES) {
-    const removed = lines.splice(0, lines.length - MAX_LINES);
-    if (!paused) for (const old of removed) {
-      if (matches(old)) logEl.firstElementChild?.remove();
-    }
-  }
-  if (!paused && matches(line)) {
-    const span = document.createElement("span");
-    span.className = "line lv-" + line.level;
-    span.textContent = text;
-    logEl.appendChild(span);
-    while (logEl.childElementCount > MAX_LINES) logEl.firstElementChild.remove();
-    logEl.scrollTop = logEl.scrollHeight;
-  }
-}
-
-function handleChunk(chunk) {
-  partial += chunk;
-  const parts = partial.split(/\r?\n/);
-  partial = parts.pop();
-  for (const p of parts) if (p) appendLine(p);
-}
-
-async function connect() {
-  connectBtn.disabled = true;
-  disconnecting = false;
-  partial = "";
-  let finish;
-  sessionDone = new Promise((resolve) => { finish = resolve; });
-  try {
-    setStatus("Выберите устройство…");
-    const device = await AdbDaemonWebUsbDeviceManager.BROWSER.requestDevice();
-    if (!device) { setStatus("Устройство не выбрано"); connectBtn.disabled = false; return; }
-
-    setStatus("Подключение… подтвердите отладку на телефоне");
-    connection = await device.connect();
-    const transport = await AdbDaemonTransport.authenticate({
-      serial: device.serial,
-      connection,
-      credentialStore: new AdbWebCredentialStore(),
-    });
-    adb = new Adb(transport);
-
-    setStatus("Запуск logcat…");
-    process = await adb.subprocess.noneProtocol.spawn(["logcat", "-v", "threadtime"]);
-    reader = process.output.pipeThrough(new TextDecoderStream()).getReader();
-
-    connectBtn.textContent = "Отключить";
-    connectBtn.disabled = false;
-    pauseBtn.disabled = clearBtn.disabled = downloadBtn.disabled = false;
-    setStatus(`Подключено: ${device.name || device.serial}`);
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value) handleChunk(value);
-    }
-    if (!disconnecting && partial) appendLine(partial);
-    partial = "";
-    if (!disconnecting) setStatus("Поток logcat завершён");
-  } catch (err) {
-    if (disconnecting) return;
-    console.error(err);
-    const busy = err instanceof AdbDaemonWebUsbDevice.DeviceBusyError;
-    setStatus(busy
-      ? "Устройство занято. Закройте Android Studio и другие ADB-клиенты, затем выполните adb kill-server."
-      : "Ошибка: " + (err && err.message ? err.message : err), true);
-  } finally {
-    try { await releaseConnection(); }
-    finally { finish(); sessionDone = null; }
-  }
-}
-
-async function releaseConnection() {
-  try { await reader?.cancel(); } catch {}
-  try { reader?.releaseLock(); } catch {}
-  try { await process?.kill(); } catch {}
-  try { await adb?.close(); } catch {}
-  try { await connection?.device.raw.close(); } catch {}
-  reader = null; process = null; adb = null; connection = null;
-  partial = "";
-  paused = false;
-  pauseBtn.textContent = "Пауза";
-  connectBtn.textContent = "Подключить телефон";
-  connectBtn.disabled = !AdbDaemonWebUsbDeviceManager.BROWSER;
-  pauseBtn.disabled = true;
-  clearBtn.disabled = downloadBtn.disabled = lines.length === 0;
-}
-
-async function disconnect() {
-  if (disconnecting) return;
-  disconnecting = true;
-  connectBtn.disabled = true;
-  const done = sessionDone;
-  // Close the transport to wake the read loop; its finally owns cleanup.
-  try { await adb?.close(); } catch {}
-  await done;
-  setStatus("Отключено");
-}
-
-connectBtn.addEventListener("click", () => (adb ? disconnect() : connect()));
-
-pauseBtn.addEventListener("click", () => {
-  paused = !paused;
-  pauseBtn.textContent = paused ? "Продолжить" : "Пауза";
-  if (!paused) renderAll();
+import('./assets/app.js').catch(error => {
+  const status = document.getElementById('status');
+  status.textContent = 'Не удалось загрузить приложение: ' + error.message;
+  status.classList.add('warn');
 });
-
-clearBtn.addEventListener("click", () => {
-  lines = [];
-  partial = "";
-  logEl.replaceChildren();
-  clearBtn.disabled = downloadBtn.disabled = true;
-  $("export-status").textContent = "";
-});
-
-downloadBtn.addEventListener("click", () => {
-  const selected = lines.filter(matches);
-  if (!selected.length) {
-    $("export-status").textContent = "Нет строк для скачивания. Измените фильтры.";
-    return;
-  }
-  const text = selected.map((line) => line.text).join("\n") + "\n";
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: `logcat-${Date.now()}.txt` });
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  $("export-status").textContent = `Строк в файле: ${selected.length}`;
-});
-
-levelSel.addEventListener("change", renderAll);
-filterInp.addEventListener("input", renderAll);
 </script>
-</body>
-</html>
+</body></html>
