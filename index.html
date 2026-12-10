@@ -71,8 +71,8 @@
 
 <script type="module">
 import { Adb, AdbDaemonTransport } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb@2.6.4/+esm";
-import { AdbDaemonWebUsbDeviceManager } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-daemon-webusb@2.3.2/+esm";
-import { AdbWebCredentialStore } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-credential-web@2.1.0/+esm";
+import { AdbDaemonWebUsbDevice, AdbDaemonWebUsbDeviceManager } from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-daemon-webusb@2.3.2/+esm";
+import AdbWebCredentialStore from "https://cdn.jsdelivr.net/npm/@yume-chan/adb-credential-web@2.1.0/+esm";
 
 const MAX_LINES = 5000;
 const LEVELS = ["V", "D", "I", "W", "E", "F"];
@@ -88,6 +88,9 @@ const levelSel = $("level");
 const filterInp = $("filter");
 
 let adb = null;
+let connection = null;
+let disconnecting = false;
+let sessionDone = null;
 let process = null;
 let reader = null;
 let paused = false;
@@ -106,7 +109,7 @@ function setStatus(text, isError = false) {
 
 // Строки logcat -v threadtime: "MM-DD HH:MM:SS.mmm  PID  TID L TAG: msg"
 function parseLevel(text) {
-  const m = text.match(/^\S+\s+\S+\s+\S+\s+([VDIWEF])\s/);
+  const m = text.match(/^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+\s+\d+\s+\d+\s+([VDIWEF])\s/);
   return m ? m[1] : "V";
 }
 
@@ -135,7 +138,12 @@ function renderAll() {
 function appendLine(text) {
   const line = { text, level: parseLevel(text) };
   lines.push(line);
-  if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);
+  if (lines.length > MAX_LINES) {
+    const removed = lines.splice(0, lines.length - MAX_LINES);
+    if (!paused) for (const old of removed) {
+      if (matches(old)) logEl.firstElementChild?.remove();
+    }
+  }
   if (!paused && matches(line)) {
     const span = document.createElement("span");
     span.className = "line lv-" + line.level;
@@ -155,13 +163,17 @@ function handleChunk(chunk) {
 
 async function connect() {
   connectBtn.disabled = true;
+  disconnecting = false;
+  partial = "";
+  let finish;
+  sessionDone = new Promise((resolve) => { finish = resolve; });
   try {
     setStatus("Выберите устройство…");
     const device = await AdbDaemonWebUsbDeviceManager.BROWSER.requestDevice();
     if (!device) { setStatus("Устройство не выбрано"); connectBtn.disabled = false; return; }
 
     setStatus("Подключение… подтвердите отладку на телефоне");
-    const connection = await device.connect();
+    connection = await device.connect();
     const transport = await AdbDaemonTransport.authenticate({
       serial: device.serial,
       connection,
@@ -183,29 +195,47 @@ async function connect() {
       if (done) break;
       if (value) handleChunk(value);
     }
-    partial && appendLine(partial);
+    if (!disconnecting && partial) appendLine(partial);
     partial = "";
-    setStatus("Поток logcat завершён");
+    if (!disconnecting) setStatus("Поток logcat завершён");
   } catch (err) {
+    if (disconnecting) return;
     console.error(err);
-    const busy = err && err.name === "DeviceBusyError";
+    const busy = err instanceof AdbDaemonWebUsbDevice.DeviceBusyError;
     setStatus(busy
-      ? "Устройство занято (adb-сервер на компьютере держит USB). Закройте adb-сервер."
+      ? "Устройство занято. Закройте Android Studio и другие ADB-клиенты, затем выполните adb kill-server."
       : "Ошибка: " + (err && err.message ? err.message : err), true);
   } finally {
-    await disconnect(false);
+    try { await releaseConnection(); }
+    finally { finish(); sessionDone = null; }
   }
 }
 
-async function disconnect(userInitiated = true) {
+async function releaseConnection() {
   try { await reader?.cancel(); } catch {}
+  try { reader?.releaseLock(); } catch {}
   try { await process?.kill(); } catch {}
-  try { await adb?.close?.(); } catch {}
-  reader = null; process = null; adb = null;
+  try { await adb?.close(); } catch {}
+  try { await connection?.device.raw.close(); } catch {}
+  reader = null; process = null; adb = null; connection = null;
+  partial = "";
+  paused = false;
+  pauseBtn.textContent = "Пауза";
   connectBtn.textContent = "Подключить телефон";
-  connectBtn.disabled = false;
-  pauseBtn.disabled = clearBtn.disabled = downloadBtn.disabled = true;
-  if (userInitiated) setStatus("Отключено");
+  connectBtn.disabled = !AdbDaemonWebUsbDeviceManager.BROWSER;
+  pauseBtn.disabled = true;
+  clearBtn.disabled = downloadBtn.disabled = lines.length === 0;
+}
+
+async function disconnect() {
+  if (disconnecting) return;
+  disconnecting = true;
+  connectBtn.disabled = true;
+  const done = sessionDone;
+  // Close the transport to wake the read loop; its finally owns cleanup.
+  try { await adb?.close(); } catch {}
+  await done;
+  setStatus("Отключено");
 }
 
 connectBtn.addEventListener("click", () => (adb ? disconnect() : connect()));
@@ -218,6 +248,7 @@ pauseBtn.addEventListener("click", () => {
 
 clearBtn.addEventListener("click", () => {
   lines = [];
+  partial = "";
   logEl.replaceChildren();
 });
 
