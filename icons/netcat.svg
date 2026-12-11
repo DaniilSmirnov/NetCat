@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="glass" x1="70" y1="36" x2="422" y2="486" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b88cff"/><stop offset=".48" stop-color="#8549e8"/><stop offset="1" stop-color="#482193"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="96" y1="48" x2="420" y2="470" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#e3ceff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="cat" x1="170" y1="130" x2="340" y2="388" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#e7d8ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="124" fill="url(#glass)"/>
+  <path d="M140 24h232c65 0 116 52 116 116v32C355 108 178 206 24 152v-12C24 76 76 24 140 24Z" fill="#fff" opacity=".1"/>
+  <rect x="24" y="24" width="464" height="464" rx="116" fill="none" stroke="url(#rim)" stroke-width="3"/>
+  <path d="M126 258V126l88 58a171 171 0 0 1 84 0l88-58v132c0 80-49 132-130 132s-130-52-130-132Z" fill="#36116d" opacity=".2" transform="translate(0 10)"/>
+  <path d="M126 258V126l88 58a171 171 0 0 1 84 0l88-58v132c0 80-49 132-130 132s-130-52-130-132Z" fill="url(#cat)"/>
+  <path d="m188 246 38 32-38 32m78 2h58" fill="none" stroke="#6933b7" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
